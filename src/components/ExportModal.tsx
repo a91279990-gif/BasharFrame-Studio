@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Download, X } from 'lucide-react';
+import { BellRing, CheckCircle2, Download, X } from 'lucide-react';
 import {
   BorderSettings,
   BUILTIN_PALETTES,
@@ -8,6 +8,7 @@ import {
 } from '../utils/borderConfig';
 import { renderChromaStage } from '../utils/canvasRenderer';
 import { drawDemoClipFrame } from '../utils/demoVideos';
+import { requestDownloadNotificationPermission } from '../utils/notifications';
 import { ExportResult, exportVideoWithBorder } from '../utils/videoExporter';
 import { Translations } from '../utils/i18n';
 
@@ -26,8 +27,8 @@ interface ExportModalProps {
 }
 
 const EXPORT_PRESETS = [
-  { value: 720 as const, fps: 18, label: 'দ্রুত (720p)' },
-  { value: 1280 as const, fps: 24, label: 'এইচডি (1280p)' },
+  { value: 720 as const, fps: 15, label: 'দ্রুত (720p)' },
+  { value: 1280 as const, fps: 20, label: 'এইচডি (1280p)' },
   { value: 1920 as const, fps: 24, label: 'ফুল এইচডি (1920p)' },
 ];
 
@@ -153,6 +154,8 @@ export function ExportModal({
     EXPORT_PRESETS.find((p) => p.value === targetLongSide) || EXPORT_PRESETS[0];
 
   const handleStartExport = async () => {
+    void requestDownloadNotificationPermission();
+
     if (result?.url) {
       URL.revokeObjectURL(result.url);
       setResult(null);
@@ -319,9 +322,15 @@ export function ExportModal({
             data-testid="export-complete-box"
             className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-4 space-y-3"
           >
-            <div className="flex items-center gap-2 text-sm font-medium text-emerald-300">
-              <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{t.downloadReady}</span>
+            <div className="flex items-center justify-between gap-2 text-sm font-medium text-emerald-300">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{t.downloadReady}</span>
+              </div>
+              <span className="inline-flex items-center gap-1 text-[11px] font-normal text-emerald-200/90">
+                <BellRing className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>নোটিফিকেশন পাঠানো হয়েছে</span>
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-300 font-mono">
               <span>{result.fileName}</span>

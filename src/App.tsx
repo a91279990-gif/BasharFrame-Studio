@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BellRing, X } from 'lucide-react';
 import { ControlsSidebar } from './components/ControlsSidebar';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ExportModal } from './components/ExportModal';
@@ -9,10 +10,18 @@ import {
   BorderSettings,
   clampSettings,
   DEFAULT_BORDER_SETTINGS,
+  formatBytes,
 } from './utils/borderConfig';
 import { DEMO_CLIPS } from './utils/demoVideos';
 import { BN_COPY } from './utils/i18n';
+import { sendDownloadNotification } from './utils/notifications';
 import { capturePngSnapshot, ExportResult } from './utils/videoExporter';
+
+interface StudioNotification {
+  id: number;
+  title: string;
+  body: string;
+}
 
 function StudioWorkspace() {
   const t = BN_COPY;
@@ -20,6 +29,7 @@ function StudioWorkspace() {
   const [settings, setSettings] = useState<BorderSettings>(DEFAULT_BORDER_SETTINGS);
   const [mode, setMode] = useState<'demo' | 'uploaded'>('demo');
   const [demoClipId, setDemoClipId] = useState<string>(DEMO_CLIPS[0].id);
+  const [isPlaying, setIsPlaying] = useState<boolean>(true);
 
   const [uploadedVideoUrl, setUploadedVideoUrl] = useState<string | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
@@ -30,9 +40,10 @@ function StudioWorkspace() {
   const [uploadedDurationSec, setUploadedDurationSec] = useState<number>(8);
 
   const [exportModalOpen, setExportModalOpen] = useState(false);
-  const [toastText, setToastText] = useState<string | null>(null);
+  const [notification, setNotification] = useState<StudioNotification | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const elapsedSecondsRef = useRef<number>(0);
 
   useEffect(() => {
     return () => {
@@ -42,12 +53,27 @@ function StudioWorkspace() {
     };
   }, [uploadedVideoUrl]);
 
-  const showToast = (msg: string) => {
-    setToastText(msg);
+  const showNotification = useCallback((title: string, body: string) => {
+    const id = Date.now();
+    setNotification({ id, title, body });
     setTimeout(() => {
-      setToastText((prev) => (prev === msg ? null : prev));
-    }, 3500);
-  };
+      setNotification((prev) => (prev?.id === id ? null : prev));
+    }, 6000);
+  }, []);
+
+  const handleTogglePlay = useCallback(() => {
+    setIsPlaying((prev) => {
+      const next = !prev;
+      if (mode === 'uploaded' && videoRef.current) {
+        if (next) {
+          videoRef.current.play().catch(() => {});
+        } else {
+          videoRef.current.pause();
+        }
+      }
+      return next;
+    });
+  }, [mode]);
 
   const handleUploadFile = (file: File) => {
     if (uploadedVideoUrl) {
@@ -70,35 +96,87 @@ function StudioWorkspace() {
   };
 
   const handleExportCompleted = (result: ExportResult) => {
-    showToast(`ডাউনলোড সম্পন্ন: ${result.fileName}`);
+    const message = `${result.fileName} (${formatBytes(result.fileSizeBytes)}) ডাউনলোড সম্পন্ন হয়েছে।`;
+    showNotification('ভিডিও ডাউনলোড সম্পন্ন', message);
+    sendDownloadNotification({
+      title: 'Bashar Frame Studio — ডাউনলোড সম্পন্ন',
+      body: message,
+    });
   };
 
-  const handleCaptureSnapshot = (elapsedSeconds: number) => {
-    const srcW =
-      mode === 'uploaded' && videoRef.current
-        ? videoRef.current.videoWidth || videoSize.width
-        : videoSize.width;
-    const srcH =
-      mode === 'uploaded' && videoRef.current
-        ? videoRef.current.videoHeight || videoSize.height
-        : videoSize.height;
-    const snap = capturePngSnapshot(
-      settings,
-      mode,
-      demoClipId,
-      videoRef.current,
-      srcW,
-      srcH,
-      elapsedSeconds
-    );
-    const a = document.createElement('a');
-    a.href = snap.url;
-    a.download = snap.fileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    showToast(`ফ্রেম সেভ হয়েছে: ${snap.fileName}`);
-  };
+  const handleCaptureSnapshot = useCallback(
+    (elapsedSeconds: number) => {
+      const srcW =
+        mode === 'uploaded' && videoRef.current
+          ? videoRef.current.videoWidth || videoSize.width
+          : videoSize.width;
+      const srcH =
+        mode === 'uploaded' && videoRef.current
+          ? videoRef.current.videoHeight || videoSize.height
+          : videoSize.height;
+      const snap = capturePngSnapshot(
+        settings,
+        mode,
+        demoClipId,
+        videoRef.current,
+        srcW,
+        srcH,
+        elapsedSeconds
+      );
+      const a = document.createElement('a');
+      a.href = snap.url;
+      a.download = snap.fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showNotification('ফ্রেম সেভ সম্পন্ন', `${snap.fileName} ডাউনলোড হয়েছে।`);
+    },
+    [demoClipId, mode, settings, showNotification, videoSize.height, videoSize.width]
+  );
+
+  // Global keyboard shortcuts: Space (play/pause), S (snapshot), E (export modal)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === 'Escape' && exportModalOpen) {
+        setExportModalOpen(false);
+        return;
+      }
+
+      if (exportModalOpen) return;
+
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      if (e.code === 'Space' || e.key === ' ') {
+        if (tag === 'button' || tag === 'a') return;
+        e.preventDefault();
+        handleTogglePlay();
+        return;
+      }
+
+      const lowerKey = e.key.toLowerCase();
+      if (lowerKey === 's') {
+        e.preventDefault();
+        handleCaptureSnapshot(elapsedSecondsRef.current);
+      } else if (lowerKey === 'e') {
+        e.preventDefault();
+        setExportModalOpen(true);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [exportModalOpen, handleCaptureSnapshot, handleTogglePlay]);
 
   const ringCssVars = {
     ['--c1' as string]: settings.colors[0] || '#2563EB',
@@ -151,6 +229,10 @@ function StudioWorkspace() {
               setVideoSize({ width: w, height: h });
               setUploadedDurationSec(d);
             }}
+            isPlaying={isPlaying}
+            onTogglePlay={handleTogglePlay}
+            onPlayingChange={setIsPlaying}
+            elapsedSecondsRef={elapsedSecondsRef}
             suspended={exportModalOpen}
             t={t}
           />
@@ -194,13 +276,26 @@ function StudioWorkspace() {
         t={t}
       />
 
-      {toastText && (
+      {notification && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-40 px-4 py-2.5 rounded-xl border border-white/15 bg-[#16161C] text-xs font-medium text-zinc-100 shadow-lg"
+          data-testid="download-notification"
+          className="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border border-emerald-500/35 bg-[#13171A] px-4 py-3 text-zinc-100 shadow-2xl flex items-start gap-3"
         >
-          {toastText}
+          <BellRing className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex-1 min-w-0 space-y-0.5">
+            <p className="text-xs font-semibold text-emerald-300">{notification.title}</p>
+            <p className="text-xs text-zinc-300 break-words">{notification.body}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setNotification(null)}
+            aria-label="নোটিফিকেশন বন্ধ করুন"
+            className="text-zinc-400 hover:text-white transition-colors cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
         </div>
       )}
     </div>

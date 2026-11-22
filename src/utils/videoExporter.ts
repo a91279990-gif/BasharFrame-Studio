@@ -49,7 +49,7 @@ async function seekVideoTo(video: HTMLVideoElement, targetTimeSec: number): Prom
       clearTimeout(timer);
       resolve();
     };
-    const timer = setTimeout(finish, 250);
+    const timer = setTimeout(finish, 160);
     video.addEventListener('seeked', finish, { once: true });
     video.currentTime = targetTimeSec;
   });
@@ -457,7 +457,7 @@ export async function exportVideoWithBorder({
   sourceHeight,
   targetLongSide,
   demoDurationSec,
-  fps = 18,
+  fps = 15,
   onProgress,
   previewCanvas,
   abortSignal,
@@ -480,8 +480,8 @@ export async function exportVideoWithBorder({
 
   const baseSrcW = sourceWidth || 1280;
   const baseSrcH = sourceHeight || 720;
-  const demoW = Math.min(baseSrcW, Math.max(480, Math.round(stageW * 0.9)));
-  const demoH = Math.max(270, Math.round((demoW * baseSrcH) / baseSrcW));
+  const demoW = Math.min(baseSrcW, Math.max(420, Math.round(stageW * 0.85)));
+  const demoH = Math.max(236, Math.round((demoW * baseSrcH) / baseSrcW));
   const demoSourceCanvas = document.createElement('canvas');
   demoSourceCanvas.width = demoW;
   demoSourceCanvas.height = demoH;

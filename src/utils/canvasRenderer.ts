@@ -55,15 +55,15 @@ function getGlowCanvases(
   if (!cachedGlowCanvas) cachedGlowCanvas = document.createElement('canvas');
   if (!cachedBloomCanvas) cachedBloomCanvas = document.createElement('canvas');
 
-  const gw = Math.max(48, Math.round(w / 6));
-  const gh = Math.max(48, Math.round(h / 6));
+  const gw = Math.max(40, Math.round(w / 8));
+  const gh = Math.max(40, Math.round(h / 8));
   if (cachedGlowCanvas.width !== gw || cachedGlowCanvas.height !== gh) {
     cachedGlowCanvas.width = gw;
     cachedGlowCanvas.height = gh;
   }
 
-  const bw = Math.max(24, Math.round(w / 18));
-  const bh = Math.max(24, Math.round(h / 18));
+  const bw = Math.max(20, Math.round(w / 20));
+  const bh = Math.max(20, Math.round(h / 20));
   if (cachedBloomCanvas.width !== bw || cachedBloomCanvas.height !== bh) {
     cachedBloomCanvas.width = bw;
     cachedBloomCanvas.height = bh;
@@ -150,11 +150,11 @@ export function renderChromaStage({
         settings.colors
       );
 
-      // Draw soft corona onto 1/6-scale canvas
+      // Draw soft corona onto 1/8-scale canvas
       gCtx.save();
       gCtx.globalAlpha = Math.min(0.95, settings.glowIntensity * 0.78);
       gCtx.strokeStyle = gConic;
-      gCtx.lineWidth = Math.max(geom.borderWidth * 2.8 * spreadFactor * s, 2.5);
+      gCtx.lineWidth = Math.max(geom.borderWidth * 2.8 * spreadFactor * s, 2.2);
       traceRoundedRect(
         gCtx,
         (ringX - 2) * s,
@@ -166,15 +166,15 @@ export function renderChromaStage({
       gCtx.stroke();
       gCtx.restore();
 
-      // Downsample onto 1/18-scale canvas for wide diffused mist halo
+      // Downsample onto 1/20-scale canvas for wide diffused mist halo
       bCtx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height);
       bCtx.imageSmoothingEnabled = true;
-      bCtx.imageSmoothingQuality = 'high';
+      bCtx.imageSmoothingQuality = 'medium';
       bCtx.drawImage(glowCanvas, 0, 0, bloomCanvas.width, bloomCanvas.height);
 
       ctx.save();
       ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
+      ctx.imageSmoothingQuality = 'medium';
       ctx.globalAlpha = Math.min(0.9, settings.glowIntensity * 0.85);
       ctx.drawImage(bloomCanvas, 0, 0, stageWidth, stageHeight);
       ctx.globalAlpha = Math.min(0.75, settings.glowIntensity * 0.65);

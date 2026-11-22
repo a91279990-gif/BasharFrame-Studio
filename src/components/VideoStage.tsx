@@ -31,6 +31,10 @@ interface VideoStageProps {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   videoSize: { width: number; height: number };
   onVideoMetadata: (width: number, height: number, duration: number) => void;
+  isPlaying: boolean;
+  onTogglePlay: () => void;
+  onPlayingChange: (playing: boolean) => void;
+  elapsedSecondsRef: React.MutableRefObject<number>;
   suspended?: boolean;
   t: Translations;
 }
@@ -49,6 +53,10 @@ export function VideoStage({
   videoRef,
   videoSize,
   onVideoMetadata,
+  isPlaying,
+  onTogglePlay,
+  onPlayingChange,
+  elapsedSecondsRef,
   suspended = false,
   t,
 }: VideoStageProps) {
@@ -56,7 +64,6 @@ export function VideoStage({
   const demoCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(8);
@@ -74,7 +81,7 @@ export function VideoStage({
   const videoSizeRef = useRef(videoSize);
   videoSizeRef.current = videoSize;
 
-  const elapsedRef = useRef(0);
+  const elapsedRef = elapsedSecondsRef;
   const lastFrameTimeRef = useRef<number | null>(null);
 
   const drawFrameNow = () => {
@@ -154,7 +161,7 @@ export function VideoStage({
       setDuration(clip.loopDurationSec);
       setCurrentTime(0);
       elapsedRef.current = 0;
-      setIsPlaying(true);
+      onPlayingChange(true);
     }
   }, [mode, demoClipId]);
 
@@ -201,18 +208,6 @@ export function VideoStage({
     return () => cancelAnimationFrame(rafId);
   }, [isPlaying, suspended, videoRef]);
 
-  const handleTogglePlay = () => {
-    const next = !isPlaying;
-    setIsPlaying(next);
-    if (mode === 'uploaded' && videoRef.current) {
-      if (next) {
-        videoRef.current.play().catch(() => {});
-      } else {
-        videoRef.current.pause();
-      }
-    }
-  };
-
   const handleToggleMute = () => {
     const next = !isMuted;
     setIsMuted(next);
@@ -236,7 +231,7 @@ export function VideoStage({
     if (!file) return;
     if (!file.type.startsWith('video/')) return;
     onUploadFile(file);
-    setIsPlaying(true);
+    onPlayingChange(true);
   };
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
@@ -385,8 +380,10 @@ export function VideoStage({
         <div className="flex items-center gap-3 flex-1 min-w-[220px]">
           <button
             type="button"
-            onClick={handleTogglePlay}
+            onClick={onTogglePlay}
             aria-label={isPlaying ? t.pause : t.play}
+            title={`${isPlaying ? t.pause : t.play} (Space)`}
+            data-testid="toggle-play-btn"
             className="w-9 h-9 flex items-center justify-center rounded-lg bg-white/[0.06] border border-white/10 text-zinc-100 hover:bg-white/[0.12] hover:text-white transition-colors shrink-0 cursor-pointer"
           >
             {isPlaying ? (
@@ -431,6 +428,8 @@ export function VideoStage({
           <button
             type="button"
             onClick={() => onCaptureSnapshot(elapsedRef.current)}
+            title={`${t.snapshotPng} (S)`}
+            data-testid="snapshot-btn"
             className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-medium text-zinc-200 bg-white/[0.05] border border-white/10 rounded-lg hover:bg-white/[0.1] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Camera className="w-3.5 h-3.5" aria-hidden="true" />
@@ -440,6 +439,7 @@ export function VideoStage({
           <button
             type="button"
             onClick={onOpenExport}
+            title={`${t.exportVideo} (E)`}
             data-testid="open-export-btn"
             className="inline-flex items-center gap-2 h-9 px-4 text-xs font-semibold text-zinc-950 bg-zinc-100 rounded-lg hover:bg-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
